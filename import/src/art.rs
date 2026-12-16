@@ -11,6 +11,13 @@ fn shape_source(nm: usize) -> (&'static str, usize) {
     // the city car's eight headings, in Cardul's numbering: N E S W, then NE SE SW NW
     const CITY_CAR: [usize; 8] = [67, 69, 71, 73, 68, 70, 72, 74];
     match nm {
+        // the walker's side views: the walk tables (from the C64 version) use 5-6 for stepping
+        // west and 8-9 for stepping east, but the DOS library has them the other way round (its
+        // 5-7 face east, 8-10 west)
+        21 => ("cars.tlb", 24),
+        22 => ("cars.tlb", 25),
+        24 => ("cars.tlb", 21),
+        25 => ("cars.tlb", 22),
         0..=66 => ("cars.tlb", nm),
         67 => ("carstoo.tlb", 0),              // spikes
         68 => ("carstoo.tlb", 1),              // mine

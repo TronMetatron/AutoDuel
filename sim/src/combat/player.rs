@@ -6,7 +6,7 @@ use crate::rng::Rng;
 /// Walk cycles (shape 16 + frame), by 8-way direction E, NE, N, NW, W, SW, S, SE
 /// (`r1 $C7E0`): the road uses the E cycle for NE/SE and the W cycle for NW/SW.
 const WALK_E: [u8; 4] = [7, 8, 9, 8];
-const WALK_N: [u8; 4] = [0, 4, 0, 2];
+const WALK_N: [u8; 4] = [1, 3, 1, 3];
 const WALK_W: [u8; 4] = [10, 5, 6, 5];
 const WALK_S: [u8; 4] = [0, 2, 0, 4];
 const WALK_CYCLE: [&[u8; 4]; 8] = [&WALK_E, &WALK_E, &WALK_N, &WALK_W, &WALK_W, &WALK_W, &WALK_S, &WALK_E];

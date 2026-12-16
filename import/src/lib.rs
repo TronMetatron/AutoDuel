@@ -18,7 +18,7 @@ use std::fmt;
 use std::path::{Path, PathBuf};
 
 /// Bumped whenever the import's output changes, so older imports are redone.
-pub const VERSION: u32 = 1;
+pub const VERSION: u32 = 2;
 
 /// The files the import reads (names as on the DOS disk, any case).
 pub const NEEDED: [&str; 31] = [
