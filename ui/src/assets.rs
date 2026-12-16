@@ -136,6 +136,9 @@ pub fn rgb(c: Rgb) -> u32 {
 /// original. Every position is in pixels of the art (a 1280x800 screen at scale 4).
 #[derive(Clone, Debug, Default, Deserialize)]
 pub struct ArtConfig {
+    /// Sprites to rotate around their image centres (north-facing, except east-facing tracers).
+    #[serde(default)]
+    pub rotating_shapes: Vec<usize>,
     /// integer scale of the art relative to the C64 screen (1 = original)
     #[serde(default = "one")]
     pub art_scale: i32,
@@ -243,6 +246,7 @@ fn read_config(path: &Path) -> Result<ArtConfig, String> {
 }
 
 pub struct Assets {
+    pub(crate) turns: crate::animation::Turns,
     pub dir: PathBuf,
     /// the art set these pictures are from
     pub art: ArtSet,
@@ -345,6 +349,7 @@ impl Assets {
         let hud_battery = config.hud.as_ref().and_then(|h| own_opt(&h.battery.image));
         let text_frame = config.text_frame.as_ref().and_then(|f| own_opt(f));
         Ok(Assets {
+            turns: crate::animation::Turns::new(&config.rotating_shapes),
             dir: dir.to_path_buf(),
             art,
             scale,
@@ -394,8 +399,11 @@ impl Assets {
 
     /// Draw shape `i` (non-modshaps) with its anchor at logical (x, y).
     pub fn draw_shape(&self, fb: &mut crate::fb::Frame, i: usize, x: i32, y: i32) {
+        self.draw_shape_px(fb, i, x * fb.scale, y * fb.scale);
+    }
+    pub(crate) fn draw_shape_px(&self, fb: &mut crate::fb::Frame, i: usize, x: i32, y: i32) {
         if let (Some(img), Some(m)) = (self.shapes.get(i), self.shape_meta.get(i)) {
-            fb.blit(img, x - m.ax, y - m.ay);
+            fb.blit_at_px(img, x - m.ax * fb.scale, y - m.ay * fb.scale);
         }
     }
     pub fn draw_shape_tinted(&self, fb: &mut crate::fb::Frame, i: usize, x: i32, y: i32, tint: u32) {
@@ -405,8 +413,11 @@ impl Assets {
     }
     /// Draw scenery object `i` (modshaps) with its anchor at logical (x, y).
     pub fn draw_scenery(&self, fb: &mut crate::fb::Frame, i: usize, x: i32, y: i32) {
+        self.draw_scenery_px(fb, i, x * fb.scale, y * fb.scale);
+    }
+    pub(crate) fn draw_scenery_px(&self, fb: &mut crate::fb::Frame, i: usize, x: i32, y: i32) {
         if let (Some(img), Some(m)) = (self.scenery.get(i), self.scenery_meta.get(i)) {
-            fb.blit(img, x - m.ax, y - m.ay);
+            fb.blit_at_px(img, x - m.ax * fb.scale, y - m.ay * fb.scale);
         }
     }
 }

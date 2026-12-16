@@ -39,6 +39,83 @@ fn with_driver(app: &mut App) {
 }
 
 #[test]
+fn city_step_moves_each_tick_then_stops() {
+    if !enhanced_installed() {
+        return;
+    }
+    let mut app = App::with_art(&assets(), saves("stride"), Some(ArtSet::Enhanced)).unwrap();
+    with_driver(&mut app);
+    let city = CityScreen::arrive(&mut app.cx, Arrival::Start);
+    let (id, x, y) = city.pos();
+    app.reset_to(Box::new(city));
+    let mut left = Input::default();
+    left.held.left = true;
+    // New York arena exit. One move is accepted, then the key is released.
+    for _ in 0..3 {
+        app.tick(&left);
+    }
+    let idle = Input::default();
+    let mut previous = app.draw().px.clone();
+    for _ in 0..2 {
+        app.tick(&idle);
+        assert_eq!(app.top_as::<CityScreen>().unwrap().pos(), (id, x - 1, y));
+        assert!(app.draw().px != previous, "unfinished step froze when the key was released");
+        previous.copy_from_slice(&app.frame.px);
+    }
+    app.tick(&idle);
+    assert!(app.draw().px == previous, "walker moved while idle");
+}
+
+#[test]
+fn enhanced_road_scrolls_between_steps_at_every_speed_and_freezes_on_pause() {
+    if !enhanced_installed() {
+        return;
+    }
+    let mut app = App::with_art(&assets(), saves("motion"), Some(ArtSet::Enhanced)).unwrap();
+    with_driver(&mut app);
+    app.cx.g().add_car(cardul_sim::Car::killer_kart(3));
+    let mut right = Input::default();
+    right.held.right = true;
+    for hz in cardul_ui::app::SIM_SPEEDS {
+        app.cx.settings.sim_hz = hz;
+        let road = drive::road(&mut app.cx, 3, 3);
+        app.reset_to(road);
+        let b = app.top_as::<drive::DriveScreen>().unwrap().battle_mut();
+        b.enemies.fill(None);
+        // A clear straight section of the Thruway. Move one world unit (8 pixels).
+        b.player.x = 2410;
+        b.player.y = 826;
+        b.player.heading = 0;
+        b.player.speed = 1;
+        let ticks = cardul_ui::app::TICK_HZ / hz;
+        let row = (320 * 1280 + 450) * 4;
+        let start = app.draw().px[row..row + 80 * 4].to_vec();
+        for _ in 1..ticks {
+            app.tick(&right);
+        }
+        for t in 1..=ticks {
+            app.tick(&right);
+            let b = app.top_as::<drive::DriveScreen>().unwrap().battle();
+            assert_eq!((b.frame, b.player.x), (1, 2411));
+            let shift = (8.0 * t as f32 / ticks as f32).round() as usize * 4;
+            assert_eq!(&app.draw().px[row..row + 64 * 4], &start[shift..shift + 64 * 4], "{hz} Hz, tick {t}");
+            if t == 1 {
+                press(&mut app, Key::Char('p'));
+                let paused = app.draw().px.clone();
+                for _ in 0..9 {
+                    app.tick(&right);
+                }
+                assert!(app.draw().px == paused, "pause changed the frame");
+                // Unpausing also advances one tick.
+                right.keys.push(Key::Char('p'));
+            } else {
+                right.keys.clear();
+            }
+        }
+    }
+}
+
+#[test]
 fn enhanced_art_is_the_whole_set_at_4x() {
     if !enhanced_installed() {
         return;

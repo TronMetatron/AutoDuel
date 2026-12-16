@@ -145,8 +145,24 @@ impl Frame {
         let ix_hi = ix1.min((cx1 - ox + f - 1).div_euclid(f));
         let iy_lo = iy0.max((cy0 - oy).div_euclid(f));
         let iy_hi = iy1.min((cy1 - oy + f - 1).div_euclid(f));
+        if ix_lo >= ix_hi || iy_lo >= iy_hi {
+            return;
+        }
         for iy in iy_lo..iy_hi {
             let src = (iy * img.w) as usize;
+            // Most of an enhanced frame is opaque ground, city or HUD artwork. Convert
+            // a whole visible row at once so the compiler can vectorize the channel swap.
+            if f == 1 && tint.is_none() {
+                let row = &img.px[src + ix_lo as usize..src + ix_hi as usize];
+                if row.iter().all(|p| p >> 24 == 255) {
+                    let start = (((oy + iy) * self.pw + ox + ix_lo) * 4) as usize;
+                    let dst = &mut self.px[start..start + 4 * row.len()];
+                    for (out, &p) in dst.chunks_exact_mut(4).zip(row) {
+                        out.copy_from_slice(&p.rotate_left(8).to_be_bytes());
+                    }
+                    continue;
+                }
+            }
             for ix in ix_lo..ix_hi {
                 let p = img.px[src + ix as usize];
                 let a = p >> 24;
@@ -169,6 +185,11 @@ impl Frame {
     }
 
     // ---- drawing in frame pixels (for art laid out finer than the C64's 8x8 cells)
+
+    /// Whole image at a physical position, including lower-resolution fallback art.
+    pub(crate) fn blit_at_px(&mut self, img: &Image, x: i32, y: i32) {
+        self.blit_px(img, [0, 0, img.w, img.h], x, y);
+    }
 
     /// Filled rectangle in frame pixels (x0, y0, x1, y1; end exclusive), clipped.
     pub fn fill_px(&mut self, r: [i32; 4], rgb: u32) {

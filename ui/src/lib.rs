@@ -6,6 +6,7 @@
 
 pub mod fb;
 pub mod assets;
+mod animation;
 pub mod text;
 pub mod input;
 pub mod term;

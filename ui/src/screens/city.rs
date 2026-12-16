@@ -9,12 +9,15 @@
 //! into the wall one row off did nothing (play-test). Pushing straight into a wall now
 //! slides you toward an opening up to [`NUDGE`] units to the side (so you find the door row
 //! by pushing toward it), and every door is marked with a short bar on its wall.
+use crate::animation::walker;
 use crate::app::{Cx, Screen, Trans};
+use crate::assets::ArtSet;
 use crate::fb::{col, Frame};
 use crate::input::{Input, Key};
 use crate::screens::{buildings, death, drive, hotkeys};
 use crate::text;
 use cardul_sim::world::Building;
+use cardul_sim::combat::motion::heading_diff;
 use cardul_sim::Sfx;
 
 /// How you arrived in the city (decides where the walker appears).
@@ -66,10 +69,19 @@ pub struct CityScreen {
     warned_exit: bool,
     /// steps walked (a footstep sounds every few)
     steps: u32,
+    /// Presentation of the last accepted step, independent of key repeat.
+    stride: u32,
+    delta: (i32, i32),
+    elapsed: u32,
+    car_heading: u8,
 }
 
 fn dir_toward(dx: i32, dy: i32) -> usize {
     DIRS.iter().position(|d| *d == (dx.signum(), dy.signum())).unwrap_or(4)
+}
+
+fn heading(dir: usize) -> u8 {
+    ((20 - dir * 2) % 16) as u8
 }
 
 impl CityScreen {
@@ -120,7 +132,11 @@ impl CityScreen {
         if matches!(how, Arrival::Road(_) | Arrival::GoldCross) {
             cx.sfx(Sfx::Arrive);
         }
-        CityScreen { city, x, y, dir, anim: 0, moving: false, timer: 0, msgs, msg_timer: 0, warned_exit: false, steps: 0 }
+        CityScreen {
+            city, x, y, dir, anim: 0, moving: false, timer: 0, msgs, msg_timer: 0,
+            warned_exit: false, steps: 0, stride: 0, delta: (0, 0),
+            elapsed: STEP_TICKS, car_heading: heading(dir),
+        }
     }
 
     fn say(&mut self, s: &str) {
@@ -216,8 +232,12 @@ impl CityScreen {
             (self.x, self.y) = p;
         }
         if (self.x, self.y) == (ox, oy) {
+            self.stride = 0;
             return None;
         }
+        self.delta = (self.x - ox, self.y - oy);
+        self.elapsed = 0;
+        self.stride += 1;
         self.anim = (self.anim + 1) % 4;
         // a footstep every eighth step on foot (about two a second); in the car, the engine
         self.steps += 1;
@@ -291,9 +311,17 @@ impl Screen for CityScreen {
             }
         }
         let (dx, dy) = (inp.held.dx() as i32, inp.held.dy() as i32);
+        self.elapsed = (self.elapsed + 1).min(STEP_TICKS);
         self.moving = dx != 0 || dy != 0;
         if self.moving {
             self.dir = dir_toward(dx, dy);
+        } else {
+            self.stride = 0;
+        }
+        // Follow the shortest arc, including turns across north.
+        let turn = heading_diff(self.car_heading, heading(self.dir)).clamp(-1, 1);
+        self.car_heading = ((self.car_heading as i32 + turn) & 15) as u8;
+        if self.moving {
             self.timer += 1;
             if self.timer >= STEP_TICKS {
                 self.timer = 0;
@@ -316,12 +344,28 @@ impl Screen for CityScreen {
         // walker or car
         let px = cx.data.x_table[(self.x & 255) as usize];
         let py = 64 + 2 * self.y;
+        let p = &cx.data.probe;
+        let x0 = cx.data.x_table[((self.x - p.hx) & 255) as usize];
+        let remaining = if a.art == ArtSet::Enhanced {
+            STEP_TICKS.saturating_sub(self.elapsed + 1) as f32 / STEP_TICKS as f32
+        } else { 0.0 };
+        let prev_x = cx.data.x_table[((self.x - self.delta.0 - p.hx) & 255) as usize];
+        // Anchor both enhanced sprites at the centre of the actual collision probe.
+        let offset = |d: i32| (d as f32 * fb.scale as f32 * remaining).round() as i32;
+        let left = x0 * fb.scale - offset(x0 - prev_x);
+        let top = (py - 2 * p.hy) * fb.scale - offset(2 * self.delta.1);
+        let center = (left + p.w * fb.scale / 2, top + p.h * fb.scale / 2);
         if g.driver.car_with_you && g.car().is_some() {
             let s = CAR_SHAPES[self.dir];
-            let p = &cx.data.probe;
-            let x0 = cx.data.x_table[((self.x - p.hx) & 255) as usize];
             let m = &a.shape_meta[s];
-            fb.blit(&a.shapes[s], x0 + (p.w - m.w) / 2, py - 2 * p.hy + (p.h - m.h) / 2);
+            if !a.draw_turn(fb, 69, self.car_heading as f32, center) {
+                let x = left + (p.w - m.w) / 2 * fb.scale;
+                let y = top + (p.h - m.h) / 2 * fb.scale;
+                fb.blit_at_px(&a.shapes[s], x, y);
+            }
+        } else if a.art == ArtSet::Enhanced {
+            let facing = [1, 1, 7, 0, 0, 0, 10, 1][self.dir];
+            a.draw_shape_px(fb, walker(facing, self.stride), center.0, center.1);
         } else {
             let frame = match self.dir {
                 2 => if self.moving { CYCLE_E[self.anim] } else { 7 },

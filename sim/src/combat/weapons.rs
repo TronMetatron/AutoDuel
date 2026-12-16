@@ -139,6 +139,8 @@ pub struct TraceDot {
     pub x: i32,
     pub y: i32,
     pub shape: usize,
+    /// Heading for directional artwork, including single-frame tracers.
+    pub dir: u8,
 }
 
 /// Who fired a trace.
@@ -305,7 +307,7 @@ impl Battle {
             if counter == 1 {
                 visible = on_screen(cam, x, y);
                 if visible {
-                    self.traces.push(TraceDot { x, y, shape: dot });
+                    self.traces.push(TraceDot { x, y, shape: dot, dir });
                 }
             }
             counter -= 1;

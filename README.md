@@ -50,11 +50,18 @@ Options (after `--` when using `cargo run`):
 - **Classic**: the DOS game's own 16-colour EGA pictures, taken from your copy: the towns,
   cars, roadside objects, title, HUD, font and the newspaper ending. The DOS game has no road
   map picture, so Cardul draws one (F5).
-- **Enhanced**: a modern 1280x800 set included in `assets/gfx_enhanced/`.
+- **Enhanced**: a modern 1280x800 set included in `assets/gfx_enhanced/`. Walking, driving
+  and scrolling animate at 60 Hz between simulation steps. F9 still controls driving
+  speed. Pausing freezes the playfield and radar together.
 
 F10 switches between them at any time, and so does G on the main menu; the choice is kept in
 `saves/settings.json`. The classic screen is scaled by the largest whole number that fits the
 window; the enhanced one fills the window, smoothly scaled.
+
+The enhanced pack's `art.json` lists the sprites used for smooth turns in
+`rotating_shapes`. Each vehicle turns around the centre of its north-facing image.
+Removing a vehicle's index from this list restores its separate directional pictures.
+The renderer caches the angles it uses in memory and leaves the PNG files unchanged.
 
 ## Controls
 
